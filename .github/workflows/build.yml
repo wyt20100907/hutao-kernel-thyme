@@ -3,8 +3,6 @@ name: build-hutao-thyme
 on:
   push:
     branches: [ main ]
-    paths:
-      - 'susfs-2.4-nova.diff'
   workflow_dispatch:
 
 permissions:
@@ -23,7 +21,9 @@ jobs:
           git clone --depth 1 https://github.com/bcggxx/android_kernel_xiaomi_sm8250.git kernel
           cd kernel
           rm -rf .git
-          patch -p1 -i ../susfs-2.4-nova.diff
+          wget -q -O /tmp/susfs.diff "https://aka.doubaocdn.com/s/GImr6TX5sc"
+          patch -p1 -i /tmp/susfs.diff
+          head -1 fs/susfs.c
 
       - name: Install dependencies
         run: |
