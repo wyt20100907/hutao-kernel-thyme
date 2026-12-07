@@ -68,14 +68,20 @@ jobs:
           cd kernel
           bash build_kernel.sh thyme ksu miui droidspaces > ../build.log 2>&1
           echo "BUILD_OK" >> ../build.log
+          ls -l APTKernel_*.zip
 
       - name: Rename kernel + repack
         run: |
           cd kernel
           src=$(ls -t APTKernel_*.zip | head -1)
-          rm -rf repack && mkdir repack && cd repack && unzip -q "../$src"
-          sed -i 's/^kernel.string=.*/kernel.string=4.19.325-cip326-hutao-perf | SukiSU Nova + SUSFS 2.4 | DroidSpaces/' anykernel.sh
+          echo "source zip: $src"
+          rm -rf repack && mkdir repack && cd repack && unzip -q "../$src" && ls | head
+          sed -i 's/^kernel.string=.*/kernel.string=4.19.325-cip326-hutao-perf | SukiSU Nova + SUSFS 2.4 | DroidSpaces/' anykernel.sh || echo 'kernel.string not found'
+          grep -n 'kernel.string' anykernel.sh || true
           zip -r9 "../HutaoKernel_thyme_MIUI_4.19.325-cip326-hutao-perf.zip" . -x .git > /dev/null
+          cd ..
+          cp HutaoKernel_thyme_MIUI_4.19.325-cip326-hutao-perf.zip "$GITHUB_WORKSPACE/"
+          ls -l "$GITHUB_WORKSPACE/HutaoKernel_thyme_MIUI_4.19.325-cip326-hutao-perf.zip"
 
       - name: Publish artifacts
         if: always()
@@ -87,3 +93,4 @@ jobs:
           files: |
             build.log
             HutaoKernel_thyme_MIUI_4.19.325-cip326-hutao-perf.zip
+            kernel/HutaoKernel_thyme_MIUI_4.19.325-cip326-hutao-perf.zip
