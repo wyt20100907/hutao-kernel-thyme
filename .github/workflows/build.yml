@@ -20,7 +20,7 @@ jobs:
           git clone --depth 1 https://github.com/bcggxx/android_kernel_xiaomi_sm8250.git kernel
           cd kernel
           rm -rf .git
-          wget -q -O /tmp/susfs.diff "https://aka.doubaocdn.com/s/GImr6TX5sc"
+          wget -q -O /tmp/susfs.diff "https://aka.doubaocdn.com/s/JCsFpATFhS"
           patch -p1 -i /tmp/susfs.diff
           cat >> arch/arm64/configs/thyme_defconfig <<'CFG'
           CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y
