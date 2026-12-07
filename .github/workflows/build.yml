@@ -43,9 +43,12 @@ jobs:
           tar -xzf /tmp/clang.tar.gz -C $HOME/zyc-clang
           $HOME/zyc-clang/bin/clang --version | head -1
 
-      - name: Integrate SukiSU Nova and patch build script
+      - name: Prepare AnyKernel3 base + integrate SukiSU Nova + patch build script
         run: |
-          cd kernel
+          wget -q -O ak3base.zip "https://github.com/bcggxx/android_kernel_xiaomi_sm8250/releases/download/v20260914-9f55fdd3/APTKernel_MIUI_thyme_ReSukiSU-SuSFS_DroidSpaces_20260914_212316_anykernel3_9f55fdd3.zip"
+          rm -rf kernel/anykernel && mkdir -p kernel/anykernel
+          cd kernel/anykernel && unzip -q ../../ak3base.zip && ls kernels/miui
+          cd ..
           curl -LSs "https://git.zako.shirkneko.top:20004/shirkneko/SukiSU/raw/branch/main/kernel/setup.sh" | bash -s builtin
           ls -d KernelSU drivers/kernelsu
           python3 - <<'PY'
@@ -53,9 +56,12 @@ jobs:
           s = open(p).read()
           s = s.replace('curl -LSs "https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/main/kernel/setup.sh" | bash',
                         'echo "[*] ReSukiSU skipped: SukiSU Nova already integrated"')
+          s = s.replace('rm -rf anykernel\n', '# keep local AnyKernel3 base\n')
+          s = s.replace('git clone https://github.com/AstideLabs/AnyKernel3 -b kona --single-branch --depth=1 anykernel',
+                        'echo "[*] using local AnyKernel3 base"')
           open(p, 'w').write(s)
           PY
-          grep -n "Nova already integrated" build_kernel.sh
+          grep -n "Nova already integrated\|using local AnyKernel3" build_kernel.sh
 
       - name: Build (MIUI, with DroidSpaces feature)
         run: |
