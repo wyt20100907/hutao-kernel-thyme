@@ -13,22 +13,28 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     steps:
-      - name: Checkout builder repo
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Clone upstream kernel and apply patch
+      - name: Clone upstream kernel, apply susfs 2.4 patch and perf config
         run: |
           git clone --depth 1 https://github.com/bcggxx/android_kernel_xiaomi_sm8250.git kernel
           cd kernel
           rm -rf .git
           wget -q -O /tmp/susfs.diff "https://aka.doubaocdn.com/s/GImr6TX5sc"
           patch -p1 -i /tmp/susfs.diff
-          head -1 fs/susfs.c
+          cat >> arch/arm64/configs/thyme_defconfig <<'CFG'
+          CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y
+          CONFIG_TCP_CONG_BBR=y
+          CONFIG_DEFAULT_TCP_CONG="bbr"
+          CONFIG_NET_SCH_FQ=y
+          CFG
+          grep -n "LOCALVERSION" arch/arm64/configs/thyme_defconfig | head -3
 
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison flex libssl-dev python-is-python3 ccache zip unzip
+          sudo apt-get install -y bc bison flex libssl-dev python-is-python3 ccache zip unzip wget
+          sudo apt-get install -y gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
       - name: Install ZyC-Clang 16
         run: |
@@ -37,29 +43,40 @@ jobs:
           tar -xzf /tmp/clang.tar.gz -C $HOME/zyc-clang
           $HOME/zyc-clang/bin/clang --version | head -1
 
-      - name: Build kernel
+      - name: Integrate SukiSU Nova and patch build script
         run: |
           cd kernel
-          bash ../build_hutao.sh miui > ../build.log 2>&1
+          curl -LSs "https://git.zako.shirkneko.top:20004/shirkneko/SukiSU/raw/branch/main/kernel/setup.sh" | bash -s builtin
+          ls -d KernelSU drivers/kernelsu
+          python3 - <<'PY'
+          p = 'build_kernel.sh'
+          s = open(p).read()
+          s = s.replace('curl -LSs "https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/main/kernel/setup.sh" | bash',
+                        'echo "[*] ReSukiSU skipped: SukiSU Nova already integrated"')
+          open(p, 'w').write(s)
+          PY
+          grep -n "Nova already integrated" build_kernel.sh
+
+      - name: Build (MIUI, with DroidSpaces feature)
+        run: |
+          cd kernel
+          bash build_kernel.sh thyme ksu miui droidspaces > ../build.log 2>&1
           echo "BUILD_OK" >> ../build.log
 
-      - name: Package AnyKernel3
+      - name: Rename kernel + repack
         run: |
-          wget -q -O base.zip https://github.com/bcggxx/android_kernel_xiaomi_sm8250/releases/download/v20260914-9f55fdd3/APTKernel_MIUI_thyme_ReSukiSU-SuSFS_DroidSpaces_20260914_212316_anykernel3_9f55fdd3.zip
-          mkdir ak3 && cd ak3 && unzip -q ../base.zip
-          cp ../kernel/out_miui/arch/arm64/boot/Image kernels/miui/Image
-          cp ../kernel/out_miui/arch/arm64/boot/dtb kernels/miui/dtb
-          cp ../kernel/out_miui/arch/arm64/boot/dtbo.img kernels/miui/dtbo.img
-          sed -i 's/^kernel.string=.*/kernel.string=Hutao Kernel 4.19.325-cip326-hutao-perf/' anykernel.sh
-          cd ..
-          zip -r9 HutaoKernel_thyme_MIUI_4.19.325-cip326-hutao-perf.zip ak3
+          cd kernel
+          src=$(ls -t APTKernel_*.zip | head -1)
+          rm -rf repack && mkdir repack && cd repack && unzip -q "../$src"
+          sed -i 's/^kernel.string=.*/kernel.string=4.19.325-cip326-hutao-perf | SukiSU Nova + SUSFS 2.4 | DroidSpaces/' anykernel.sh
+          zip -r9 "../HutaoKernel_thyme_MIUI_4.19.325-cip326-hutao-perf.zip" . -x .git > /dev/null
 
       - name: Publish artifacts
         if: always()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Hutao thyme build ${{ github.run_number }}
+          name: Hutao thyme ${{ github.run_number }}
           fail_on_unmatched_files: false
           files: |
             build.log
