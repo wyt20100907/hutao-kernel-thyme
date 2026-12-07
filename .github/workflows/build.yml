@@ -1,0 +1,66 @@
+name: build-hutao-thyme
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'susfs-2.4-nova.diff'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout builder repo
+        uses: actions/checkout@v4
+
+      - name: Clone upstream kernel and apply patch
+        run: |
+          git clone --depth 1 https://github.com/bcggxx/android_kernel_xiaomi_sm8250.git kernel
+          cd kernel
+          rm -rf .git
+          patch -p1 -i ../susfs-2.4-nova.diff
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev python-is-python3 ccache zip unzip
+
+      - name: Install ZyC-Clang 16
+        run: |
+          mkdir -p $HOME/zyc-clang
+          wget -q -O /tmp/clang.tar.gz https://github.com/ZyCromerZ/Clang/releases/download/16.0.6-20260807-release/Clang-16.0.6-20260807.tar.gz
+          tar -xzf /tmp/clang.tar.gz -C $HOME/zyc-clang
+          $HOME/zyc-clang/bin/clang --version | head -1
+
+      - name: Build kernel
+        run: |
+          cd kernel
+          bash ../build_hutao.sh miui > ../build.log 2>&1
+          echo "BUILD_OK" >> ../build.log
+
+      - name: Package AnyKernel3
+        run: |
+          wget -q -O base.zip https://github.com/bcggxx/android_kernel_xiaomi_sm8250/releases/download/v20260914-9f55fdd3/APTKernel_MIUI_thyme_ReSukiSU-SuSFS_DroidSpaces_20260914_212316_anykernel3_9f55fdd3.zip
+          mkdir ak3 && cd ak3 && unzip -q ../base.zip
+          cp ../kernel/out_miui/arch/arm64/boot/Image kernels/miui/Image
+          cp ../kernel/out_miui/arch/arm64/boot/dtb kernels/miui/dtb
+          cp ../kernel/out_miui/arch/arm64/boot/dtbo.img kernels/miui/dtbo.img
+          sed -i 's/^kernel.string=.*/kernel.string=Hutao Kernel 4.19.325-cip326-hutao-perf/' anykernel.sh
+          cd ..
+          zip -r9 HutaoKernel_thyme_MIUI_4.19.325-cip326-hutao-perf.zip ak3
+
+      - name: Publish artifacts
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Hutao thyme build ${{ github.run_number }}
+          fail_on_unmatched_files: false
+          files: |
+            build.log
+            HutaoKernel_thyme_MIUI_4.19.325-cip326-hutao-perf.zip
